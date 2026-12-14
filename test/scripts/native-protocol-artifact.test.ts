@@ -19,6 +19,11 @@ describe("native protocol build artifacts", () => {
     if (typeof swift !== "string") {
       throw new Error("Missing generated Swift model output");
     }
+    const updateStart = swift.indexOf("public struct UpdateRunResult: Codable, Sendable");
+    const update = swift.slice(updateStart, swift.indexOf("\n}\n", updateStart));
+    expect(update).toContain(
+      "public init(\n        runid: String,\n        ok: Bool,\n        result: AnyCodable,\n        ackdelivered: Bool? = nil,",
+    );
     expect(swift).not.toContain("UserBackgroundAssetId");
     expect(swift).toContain("public enum TemplateSkillAcknowledgement: Codable, Sendable");
     expect(swift).toContain("public let acknowledgeskillwarnings: [TemplateSkillAcknowledgement]?");
