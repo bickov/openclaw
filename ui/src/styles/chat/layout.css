@@ -70,10 +70,6 @@ openclaw-pending-session-create {
     white-space: normal;
   }
 
-  .chat-error__recovery {
-    display: block;
-  }
-
   .chat-error__actions {
     grid-row: 1;
     grid-column: 3;

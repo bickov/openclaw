@@ -404,7 +404,7 @@ function ChatReplyErrorNotice(props: {
           {(presentation) => (
             <>
               <strong>{presentation().title}</strong>
-              <span class="chat-error__recovery">{presentation().recovery}</span>
+              <div class="chat-error__recovery">{presentation().recovery}</div>
             </>
           )}
         </Show>

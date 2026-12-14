@@ -264,7 +264,6 @@
   }
 }
 
-/* Startup guidance stays readable outside the optional diagnostic popover. */
 .chat-run-failure--startup {
   flex-direction: column;
   align-items: stretch;
