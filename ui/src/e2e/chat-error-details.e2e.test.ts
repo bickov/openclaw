@@ -157,12 +157,12 @@ suite.define(() => {
         });
         const alert = page.locator(".chat-error");
         await alert.waitFor();
+        await expect.poll(() => alert.locator(".chat-error__recovery").isVisible()).toBe(true);
         await captureDiagnosticProof(
           page,
           title.includes("conversation") ? "startup-context" : "startup-workspace",
         );
         expect(await alert.textContent()).toContain(title);
-        await expect.poll(() => alert.locator(".chat-error__recovery").isVisible()).toBe(true);
         await alert.locator("summary").click();
         expect(await alert.getByLabel("Error details", { exact: true }).textContent()).toContain(
           diagnostic,
