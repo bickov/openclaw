@@ -20,6 +20,7 @@ import { createScrollStateRef } from "../../../lib/reactive/scroll-state.ts";
 import { readVisibleTime } from "../../../lib/reactive/visible-clock.ts";
 import { PluginSurface } from "../../../plugins/control-ui-view.solid.tsx";
 import { openModelProviderSettings } from "../../model-providers/navigation.ts";
+import { resolveChatStartupErrorPresentation } from "../session-startup-error-presentation.ts";
 import { ChatRetryStatus } from "./chat-retry-status.tsx";
 import type { ChatThreadProps } from "./chat-thread-interactions.ts";
 
@@ -77,6 +78,7 @@ export function ChatRunFailureNotice(props: {
         }
       : undefined;
   });
+  const startup = createMemo(() => resolveChatStartupErrorPresentation(props.summary));
   const panelId = `chat-run-failure-${++nextPanelId}`;
   const [line, setLine] = createSignal<HTMLElement>();
   const [open, setOpen] = createSignal(false);
@@ -93,6 +95,7 @@ export function ChatRunFailureNotice(props: {
     return firstLine.length <= 240 ? firstLine : undefined;
   });
   const title = () =>
+    startup()?.title ||
     (props.summaryAsTitle ? concise() : undefined) ||
     t(`chat.recovery.${fixTitle() ?? "failedTitle"}`, {
       provider: providerDisplayLabel(props.cause?.provider ?? "", props.presentation),
@@ -115,7 +118,12 @@ export function ChatRunFailureNotice(props: {
   onSettled(() => () => stopFollowing?.());
   return (
     <openclaw-chat-run-failure-notice style={{ display: "contents" }}>
-      <div class="chat-run-failure" role="status" data-placement={placement()} ref={setLine}>
+      <div
+        class={["chat-run-failure", { "chat-run-failure--startup": startup() !== undefined }]}
+        role="status"
+        data-placement={placement()}
+        ref={setLine}
+      >
         <Popover
           id={panelId}
           class="chat-run-failure__panel"
@@ -208,6 +216,11 @@ export function ChatRunFailureNotice(props: {
             </span>
           </div>
         </Popover>
+        <Show when={startup()}>
+          {(presentation) => (
+            <span class="chat-run-failure__recovery">{presentation().recovery}</span>
+          )}
+        </Show>
         <Switch>
           <Match when={openModels()}>
             {(provider) => (
@@ -229,7 +242,7 @@ export function ChatRunFailureNotice(props: {
               {t("chat.recovery.startNewSession")}
             </button>
           </Match>
-          <Match when={props.onRetry && !schedule()?.waiting}>
+          <Match when={props.onRetry && !schedule()?.waiting && !startup()?.newConversation}>
             <button
               type="button"
               class="btn primary btn--sm chat-run-failure__retry"

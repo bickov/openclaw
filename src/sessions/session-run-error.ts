@@ -16,7 +16,9 @@ import {
 import type { CustomMessageReportAppend } from "../config/sessions/session-accessor.sqlite-transcript-reports.types.js";
 import type { SessionEntryCurrentCheck } from "../config/sessions/session-entry-current.types.js";
 import { withSessionTranscriptWriteAssertion } from "../config/sessions/transcript-write-context.js";
+import { formatErrorMessage } from "../infra/errors.js";
 import { classifyGatewayStorageFailure } from "../infra/sqlite-error-diagnostics.js";
+import { redactSensitiveText } from "../logging/redact.js";
 import {
   formatProviderCyberPolicyText,
   isProviderRefusalNoticeText,
@@ -27,6 +29,7 @@ import {
   readRunFailureCause,
   RUN_FAILURE_FALLBACK_SUMMARY,
 } from "../shared/run-failure-notice.js";
+import { resolveSessionStartupErrorPresentation } from "../shared/session-startup-error-presentation.js";
 import { isSkillReadRecoveryMessage } from "../skills/skill-read-error.js";
 import { sanitizeSessionRunError, truncateSessionRunError } from "./session-run-error-format.js";
 import {
@@ -62,6 +65,11 @@ export async function recordGatewaySessionRunFailure(
     (sanitized === PROVIDER_CYBER_POLICY_NOTICE ? sanitized : undefined);
   const error = truncateSessionRunError(sanitized, 512);
   const cause = readRunFailureCause(params.errorObservation);
+  const diagnostic = truncateSessionRunError(
+    redactSensitiveText(formatErrorMessage(params.error), { mode: "tools" }),
+    512,
+  );
+  const startupFailure = resolveSessionStartupErrorPresentation(diagnostic);
   const authKind =
     temporaryAuthorizationFailureKind(observation?.providerErrorCode) ??
     observation?.providerRuntimeFailureKind;
@@ -77,6 +85,7 @@ export async function recordGatewaySessionRunFailure(
         renderManagedWorktreeFailureCopy(sanitized) ??
         cyberPolicyNotice ??
         (cause?.code === HARNESS_UPDATE_REQUIRED_CODE ? sanitized : undefined) ??
+        startupFailure?.message ??
         renderCodexAppServerFailureCopy(sanitized) ??
         (isProviderRefusalNoticeText(sanitized)
           ? `Your request couldn't be completed: ${sanitized}`
@@ -111,6 +120,7 @@ export async function recordGatewaySessionRunFailure(
       (cyberPolicyNotice && !params.notice && !params.errorKind)
         ? { summaryAsTitle: true }
         : {}),
+      ...(startupFailure ? { diagnostic } : {}),
       ...(params.desktopNotice ? { desktopNotice: params.desktopNotice } : {}),
       ...(params.errorKind ? { errorKind: params.errorKind } : {}),
       ...(cause ? { cause } : {}),
