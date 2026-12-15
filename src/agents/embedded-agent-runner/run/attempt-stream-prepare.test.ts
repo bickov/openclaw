@@ -11,6 +11,9 @@ import {
   prepareAgentRunAdmission,
   createOperationalRunInstanceRef,
 } from "../../admitted-run-context.js";
+import { addSession, appendOutput, markExited } from "../../bash-process-registry.js";
+import { createProcessSessionFixture } from "../../bash-process-registry.test-helpers.js";
+import { resetProcessRegistryForTests } from "../../bash-process-registry.test-support.js";
 import type { SubscribeEmbeddedAgentSessionParams } from "../../embedded-agent-subscribe.types.js";
 import { registerPendingAgentQuestion } from "../../harness/gateway-question.js";
 import { withPreparedEmbeddedRunToolAuthority } from "../../harness/tool-authority.runtime.js";
@@ -645,6 +648,47 @@ describe("prepareEmbeddedAttemptStream", () => {
         resolveHook?.({ action: "continue" });
         await decision;
         prepared.subscription.unsubscribe();
+      }
+    },
+  );
+
+  it.each(["finalize", "continue"] as const)(
+    "delivers a finished one-shot job only when the finalize hook does not force finalization (%s)",
+    async (action) => {
+      mocks.runBeforeFinalizeHook.mockResolvedValue({ action });
+      const job = createProcessSessionFixture({ id: "build-job", backgrounded: true });
+      Object.assign(job, { scopeKey: "agent:main:main", runWaitsForExit: true });
+      addSession(job);
+      appendOutput(job, "stdout", "BUILD_JOB_DONE");
+      markExited(job, 0, null, "completed");
+      const sendCustomMessage = vi.fn(async () => {});
+      const prepared = prepareCatalogExecutor({
+        attempt: { oneShotCliRun: true, contextTokenBudget: 128_000 },
+        activeSession: {
+          agent: new Agent({ streamFn: streamMocks.streamSimple }),
+          isStreaming: false,
+          messages: [],
+          pendingMessageCount: 0,
+          subscribe: () => () => {},
+          sendCustomMessage,
+        } as never,
+        hookRunner: { hasHooks: (name: string) => name === "before_agent_finalize" } as never,
+      });
+      const subscription = mocks.subscribe.mock.calls.at(-1)?.[0] as {
+        onBeforeTerminalDelivery: (event: unknown) => Promise<unknown>;
+      };
+      try {
+        const decision = await subscription.onBeforeTerminalDelivery(createBeforeFinalizeEvent());
+        if (action === "finalize") {
+          expect(decision).toBeUndefined();
+          expect(sendCustomMessage).not.toHaveBeenCalled();
+        } else {
+          expect(decision).toEqual({ continueCurrentTurn: true });
+          expect(JSON.stringify(sendCustomMessage.mock.calls)).toContain("BUILD_JOB_DONE");
+        }
+      } finally {
+        prepared.subscription.unsubscribe();
+        resetProcessRegistryForTests();
       }
     },
   );

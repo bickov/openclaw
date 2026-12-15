@@ -88,6 +88,7 @@ function prepareStream(
   const { activeSession, hookRunner } = agentSession;
   let stalledModelRecoveryAccepted = false;
   let beforeAgentFinalizeRevisionReason: string | undefined;
+  let pluginForcedFinalize = false;
   let beforeAgentFinalizeRevisionEntryId: string | undefined;
   let finalPresentationCandidate:
     | { assistant: AssistantHistoryMessage; presentation: MessagePresentation }
@@ -246,6 +247,7 @@ function prepareStream(
               }
             };
             if (outcome.action === "finalize") {
+              pluginForcedFinalize = true;
               if (attempt.completionCheck) {
                 attempt.completionCheck.unfinishedPlan = false;
               }
@@ -318,9 +320,12 @@ function prepareStream(
           const state = input.getRunState();
           if (
             outcome ||
+            pluginForcedFinalize ||
             !attempt.oneShotCliRun ||
             event.willRetry ||
             event.isError ||
+            (event.lastAssistant?.role === "assistant" &&
+              event.lastAssistant.stopReason !== "stop") ||
             isRunStopped() ||
             state.yieldDetected ||
             state.promptError ||
@@ -335,7 +340,12 @@ function prepareStream(
             watchdogAttempt: input.diagnosticOwner.watchdogAttempt,
             contextWindowTokens: () =>
               attempt.contextTokenBudget ?? attempt.model.contextWindow ?? DEFAULT_CONTEXT_TOKENS,
-            hookContext: { agentId: input.hookAgentId, sessionKey: attempt.sessionKey },
+            context: {
+              agentId: input.hookAgentId,
+              sessionId: attempt.sessionId,
+              sessionKey: attempt.sessionKey ?? attempt.sandboxSessionKey,
+              runId: attempt.runId,
+            },
             send: (message) => activeSession.sendCustomMessage(message, { deliverAs: "followUp" }),
           });
           return delivered ? { continueCurrentTurn: true } : undefined;
