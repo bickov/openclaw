@@ -193,6 +193,8 @@ export async function preparePackage(params: {
           "install",
           "--global=false",
           "--location=project",
+          "--prefix",
+          prefix,
           "--install-strategy=shallow",
           "--package-lock",
           "--omit=dev",

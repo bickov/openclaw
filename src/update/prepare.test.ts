@@ -507,6 +507,15 @@ if (args[0] === 'pack') {
            return open(file, ...rest);
          };`,
       );
+      // An enclosing npm workspace must not become the install root or run its own hooks.
+      await fs.writeFile(
+        path.join(root, "package.json"),
+        JSON.stringify({
+          private: true,
+          workspaces: ["staging/npm-prefix"],
+          scripts: { postinstall: "node -e \"require('fs').writeFileSync('enclosing-ran','')\"" },
+        }),
+      );
       const result = await preparePackage({
         spec: selected.spec,
         archivePath: selected.archivePath,
@@ -543,6 +552,9 @@ if (args[0] === 'pack') {
       if (runtime === "node") {
         expect(await fs.readFile(archiveOpens, "utf8")).toBe("x");
       }
+      await expect(fs.stat(path.join(root, "enclosing-ran"))).rejects.toMatchObject({
+        code: "ENOENT",
+      });
       expect(result.releaseRoot).toBe(path.join(staging, "openclaw"));
       await expect(fs.stat(selected.archivePath)).rejects.toMatchObject({
         code: "ENOENT",
