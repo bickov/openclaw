@@ -335,7 +335,12 @@ function prepareStream(
             watchdogAttempt: input.diagnosticOwner.watchdogAttempt,
             contextWindowTokens: () =>
               attempt.contextTokenBudget ?? attempt.model.contextWindow ?? DEFAULT_CONTEXT_TOKENS,
-            hookContext: { agentId: input.hookAgentId, sessionKey: attempt.sessionKey },
+            context: {
+              agentId: input.hookAgentId,
+              sessionId: attempt.sessionId,
+              sessionKey: attempt.sessionKey ?? attempt.sandboxSessionKey,
+              runId: attempt.runId,
+            },
             send: (message) => activeSession.sendCustomMessage(message, { deliverAs: "followUp" }),
           });
           return delivered ? { continueCurrentTurn: true } : undefined;
